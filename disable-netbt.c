@@ -16,28 +16,31 @@
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
 
-    long long int z;                        // Throwaway return code
+    LSTATUS z;                        // Throwaway return code
     int zz;                                 // Throwaway integer return code
-    HKEY hBaseKey;                          // Interfaces key
-    HKEY hSubKey;                           // Tcpip_{GUID} subkey
-    DWORD cSubkeys;// = 0;                     // Number of subkeys
-    DWORD cbMaxSubKey;// = 0;                  // Longest subkey size
-    TCHAR subkeyName[MAX_KEY_LENGTH];       // buffer for subkey name
-    TCHAR subKeyPath[MAX_PATH_LENGTH];      // buffer to full subkey path
-    DWORD bufSize;// = 0;                      // size of name buffer
-    DWORD data;// = 0;                         // data value for get/set operations
-    DWORD dataSize;//= sizeof(data);          // data size for get/set operations
+    HKEY hBaseKey = NULL;                          // Interfaces key
+    HKEY hSubKey = NULL;                           // Tcpip_{GUID} subkey
+    DWORD cSubkeys = 0;                     // Number of subkeys
+    DWORD cbMaxSubKey = 0;                  // Longest subkey size
+    WCHAR subkeyName[MAX_KEY_LENGTH];       // buffer for subkey name
+    WCHAR subKeyPath[MAX_PATH_LENGTH];      // buffer to full subkey path
+    DWORD bufSize = 0;                      // size of name buffer
+    DWORD data = 0;                         // data value for get/set operations
+    DWORD dataSize = sizeof(data);          // data size for get/set operations
 
     // Open the base Interfaces key
     z = RegOpenKeyExW(HKEY_LOCAL_MACHINE, BASE_KEY, 0, KEY_READ, &hBaseKey);
-    if (z != ERROR_SUCCESS) exit(1);
+    if (z != ERROR_SUCCESS) return 1;
 
     // Query the list of subkeys (should be one per adapter)
     z = RegQueryInfoKeyW(
         hBaseKey, NULL, NULL, NULL, &cSubkeys, &cbMaxSubKey, 
         NULL, NULL, NULL, NULL, NULL, NULL
     );
-    if (z != ERROR_SUCCESS) exit(2);
+    if (z != ERROR_SUCCESS) {
+        RegCloseKey(hBaseKey);
+        return 2;
+    }
 
     // Loop through each Tcpip interface
     if (cSubkeys) {
@@ -76,6 +79,7 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
                         REG_DWORD, (const BYTE *)&data, dataSize
                     );
                     if (zz != ERROR_SUCCESS) {
+                        RegCloseKey(hSubKey);
                         continue;
                     }
                 }
