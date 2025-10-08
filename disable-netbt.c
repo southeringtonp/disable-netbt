@@ -5,7 +5,6 @@
 #include <stdio.h>
 #include <wchar.h>
 #include <winreg.h>
-#include <winstring.h>
 
 #define BASE_KEY L"SYSTEM\\CurrentControlSet\\Services\\NetBT\\Parameters\\Interfaces"
 #define EXPECTED_VALUE 2            // 2 = Netbios Disabled
@@ -16,14 +15,13 @@
 
 int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine, int nCmdShow) {
 
-    LSTATUS z;                        // Throwaway return code
+    LSTATUS z;                              // Throwaway return code
     int zz;                                 // Throwaway integer return code
-    HKEY hBaseKey = NULL;                          // Interfaces key
-    HKEY hSubKey = NULL;                           // Tcpip_{GUID} subkey
+    HKEY hBaseKey = NULL;                   // Interfaces key
+    HKEY hSubKey = NULL;                    // Tcpip_{GUID} subkey
     DWORD cSubkeys = 0;                     // Number of subkeys
     DWORD cbMaxSubKey = 0;                  // Longest subkey size
-    WCHAR subkeyName[MAX_KEY_LENGTH];       // buffer for subkey name
-    WCHAR subKeyPath[MAX_PATH_LENGTH];      // buffer to full subkey path
+    WCHAR subkeyName[MAX_KEY_LENGTH+1];     // buffer for subkey name
     DWORD bufSize = 0;                      // size of name buffer
     DWORD data = 0;                         // data value for get/set operations
     DWORD dataSize = sizeof(data);          // data size for get/set operations
@@ -43,31 +41,27 @@ int WINAPI WinMain(HINSTANCE hInstance, HINSTANCE hPrevInstance, LPSTR lpCmdLine
     }
 
     // Loop through each Tcpip interface
+    // This could be stale if actively changing, but sufficiently unlikely that we don't care.
     if (cSubkeys) {
         for (DWORD i = 0; i < cSubkeys; i++) {
-
             bufSize = MAX_KEY_LENGTH;
             z = RegEnumKeyExW(hBaseKey, i, subkeyName, &bufSize, NULL, NULL, NULL, NULL);
-            if (z == ERROR_SUCCESS)
-            {
+            if (z == ERROR_MORE_DATA) {
+                // We don't care about subkeys that aren't named TcpIp_{guid}, so just skip anything with a long name.
+                continue;
+            }
+            if (z == ERROR_SUCCESS) {
                 // Ignore any extra subkeys
                 zz = wcsncmp(subkeyName, L"Tcpip_{", 7);
                 if (zz) continue;
 
-                // Generate the full path to the key
-                snwprintf(subKeyPath, MAX_PATH_LENGTH, L"%ls\\%ls", BASE_KEY, subkeyName);
-
                 // Open the subkey
-                z = RegOpenKeyExW(HKEY_LOCAL_MACHINE, subKeyPath, 0, KEY_READ | KEY_SET_VALUE, &hSubKey);
+                z = RegOpenKeyExW(hBaseKey, subkeyName, 0, KEY_READ | KEY_SET_VALUE, &hSubKey);
                 if (z != ERROR_SUCCESS) continue;
 
-                // Read the value of NetbiosOptions
-                // Ignore errors and default to zero
+                // Read the value of NetbiosOptions.  Ignore errors and default to zero.
                 dataSize = sizeof(data);
-                z = RegGetValueW(
-                    HKEY_LOCAL_MACHINE, subKeyPath, L"NetbiosOptions",
-                    RRF_RT_DWORD, NULL, &data, &dataSize
-                );
+                z = RegQueryValueExW(hSubKey, L"NetbiosOptions", NULL, NULL, (LPBYTE)&data, &dataSize);
                 if (z != ERROR_SUCCESS) data = 0;
 
                 // Disable NetBIOS in the registry, only if needed
